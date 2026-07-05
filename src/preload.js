@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld('termix', {
   saveMemo: (data) => ipcRenderer.send('memo:save', data),
   loadHistory: () => ipcRenderer.invoke('history:commands'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
+  applyUpdate: (tag) => ipcRenderer.invoke('update:apply', tag),
+  onUpdateProgress: (cb) => {
+    const handler = (_e, payload) => cb(payload);
+    ipcRenderer.on('update:progress', handler);
+    return () => ipcRenderer.removeListener('update:progress', handler);
+  },
   getVersion: () => ipcRenderer.invoke('app:version'),
   openExternal: (url) => ipcRenderer.send('open:external', url),
   loadProjects: () => ipcRenderer.invoke('projects:load'),

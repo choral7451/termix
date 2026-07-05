@@ -5,6 +5,7 @@ const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const https = require('https');
+const { spawn, execFile } = require('child_process');
 const pty = require('node-pty');
 
 // 업데이트 확인 대상 레포 (GitHub Releases)
@@ -262,6 +263,108 @@ function fetchLatestRelease() {
 ipcMain.handle('update:check', async () => {
   const latest = await fetchLatestRelease();
   return { current: app.getVersion(), latest };
+});
+
+// --- 인앱 업데이트 적용 (다운로드 → 압축 해제 → 앱 교체 → 재시작) ---
+// macOS 전용. 코드 사이닝이 없어 electron-updater 대신 직접 zip 을 받아 번들을 갈아끼운다.
+function execFileP(cmd, args) {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  });
+}
+
+// 리다이렉트(GitHub → S3)를 따라가며 파일을 내려받고 진행률을 콜백한다.
+function downloadTo(url, dest, onProgress) {
+  return new Promise((resolve, reject) => {
+    const file = fs.createWriteStream(dest);
+    const cleanupReject = (e) => {
+      file.close(() => fs.unlink(dest, () => reject(e)));
+    };
+    const get = (u, depth) => {
+      if (depth > 5) return cleanupReject(new Error('too many redirects'));
+      https
+        .get(u, { headers: { 'User-Agent': 'Termix-Updater' } }, (res) => {
+          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            res.resume();
+            return get(res.headers.location, depth + 1);
+          }
+          if (res.statusCode !== 200) {
+            res.resume();
+            return cleanupReject(new Error('HTTP ' + res.statusCode));
+          }
+          const total = parseInt(res.headers['content-length'] || '0', 10);
+          let done = 0;
+          res.on('data', (c) => {
+            done += c.length;
+            if (total && onProgress) onProgress(done / total);
+          });
+          res.pipe(file);
+          file.on('finish', () => file.close(() => resolve()));
+        })
+        .on('error', cleanupReject);
+    };
+    get(url, 0);
+  });
+}
+
+ipcMain.handle('update:apply', async (event, tag) => {
+  if (process.platform !== 'darwin') throw new Error('macOS 전용 기능입니다.');
+  if (!app.isPackaged) throw new Error('개발 모드에서는 업데이트를 적용할 수 없습니다.');
+  const t = String(tag || '').trim();
+  if (!/^v?[\d]+(\.[\d]+)*$/.test(t)) throw new Error('잘못된 버전 태그입니다.');
+  const url = `https://github.com/${REPO}/releases/download/${t}/Termix-macOS-arm64.zip`;
+
+  const stamp = String(process.hrtime.bigint());
+  const workDir = path.join(os.tmpdir(), `termix-update-${stamp}`);
+  fs.mkdirSync(workDir, { recursive: true });
+  const zipPath = path.join(workDir, 'update.zip');
+  const extractDir = path.join(workDir, 'extracted');
+
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const send = (phase, value) =>
+    win && !win.isDestroyed() && win.webContents.send('update:progress', { phase, value });
+
+  // 1) 다운로드
+  send('download', 0);
+  await downloadTo(url, zipPath, (p) => send('download', p));
+
+  // 2) 압축 해제 (ditto 로 .app 번들 복원)
+  send('extract');
+  await execFileP('ditto', ['-x', '-k', zipPath, extractDir]);
+  const newApp = path.join(extractDir, 'Termix.app');
+  if (!fs.existsSync(newApp)) throw new Error('업데이트 파일에서 Termix.app 을 찾지 못했습니다.');
+  // 격리 속성 제거(Gatekeeper 경고 완화)
+  try {
+    await execFileP('xattr', ['-dr', 'com.apple.quarantine', newApp]);
+  } catch (_) {}
+
+  // 3) 현재 설치 위치(/Applications/Termix.app 등) 계산
+  const exe = app.getPath('exe'); // .../Termix.app/Contents/MacOS/Termix
+  const idx = exe.indexOf('.app/');
+  const installPath = idx >= 0 ? exe.slice(0, idx + 4) : '/Applications/Termix.app';
+
+  // 4) 앱 종료를 기다렸다가 번들 교체 후 재실행하는 스크립트를 분리 실행
+  const pid = process.pid;
+  const script = `#!/bin/bash
+for i in $(seq 1 100); do
+  kill -0 ${pid} 2>/dev/null || break
+  sleep 0.1
+done
+rm -rf "${installPath}"
+ditto "${newApp}" "${installPath}"
+xattr -dr com.apple.quarantine "${installPath}" 2>/dev/null || true
+rm -rf "${workDir}"
+open "${installPath}"
+`;
+  const scriptPath = path.join(os.tmpdir(), `termix-swap-${stamp}.sh`);
+  fs.writeFileSync(scriptPath, script, { mode: 0o755 });
+
+  send('install');
+  const child = spawn('/bin/bash', [scriptPath], { detached: true, stdio: 'ignore' });
+  child.unref();
+
+  setTimeout(() => app.quit(), 500);
+  return { ok: true };
 });
 
 ipcMain.handle('app:version', () => app.getVersion());

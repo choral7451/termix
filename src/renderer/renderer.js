@@ -1512,12 +1512,41 @@ function compareVersion(a, b) {
 
 function showUpdateBanner(tag, url) {
   const banner = document.getElementById('update-banner');
-  document.getElementById('update-text').textContent = `새 버전 ${tag} 이(가) 있습니다`;
+  const textEl = document.getElementById('update-text');
   const dl = document.getElementById('update-download');
-  dl.onclick = () => {
-    window.termix.openExternal(url);
-    banner.classList.add('hidden');
+  textEl.textContent = `새 버전 ${tag} 이(가) 있습니다`;
+  dl.textContent = '지금 업데이트';
+  dl.disabled = false;
+
+  // 진행률 표시(다운로드 → 압축 해제 → 설치)
+  window.termix.onUpdateProgress(({ phase, value }) => {
+    if (phase === 'download') textEl.textContent = `다운로드 중… ${Math.round((value || 0) * 100)}%`;
+    else if (phase === 'extract') textEl.textContent = '압축 해제 중…';
+    else if (phase === 'install') textEl.textContent = '설치 중… 곧 재시작됩니다';
+  });
+
+  // 브라우저로 수동 다운로드하는 대체 동작
+  const fallback = () => {
+    textEl.textContent = '자동 업데이트 실패 — 수동으로 다운로드하세요';
+    dl.textContent = '다운로드';
+    dl.disabled = false;
+    dl.onclick = () => {
+      window.termix.openExternal(url);
+      banner.classList.add('hidden');
+    };
   };
+
+  dl.onclick = async () => {
+    dl.disabled = true;
+    textEl.textContent = '업데이트 준비 중…';
+    try {
+      // 성공하면 앱이 곧 종료·재시작되므로 이후 코드는 실행되지 않는다.
+      await window.termix.applyUpdate(tag);
+    } catch (_) {
+      fallback();
+    }
+  };
+
   document.getElementById('update-dismiss').onclick = () => banner.classList.add('hidden');
   banner.classList.remove('hidden');
 }

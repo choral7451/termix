@@ -504,6 +504,10 @@ body {
 .ssh-item:hover {
   background: var(--tab);
 }
+.ssh-item.selected {
+  background: var(--tab);
+  box-shadow: inset 0 0 0 1px var(--green);
+}
 .ssh-item .ssh-name {
   display: flex;
   align-items: center;

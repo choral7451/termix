@@ -942,16 +942,60 @@ function refitActive() {
 function toggleSsh(force) {
   const show = typeof force === 'boolean' ? force : sshPanel.classList.contains('hidden');
   sshPanel.classList.toggle('hidden', !show);
+  if (show) {
+    panelSelIndex = 0; // 열릴 때 첫 항목을 선택 상태로
+    updatePanelSel();
+  }
   refitActive(); // 패널 토글로 터미널 폭이 바뀌므로 다시 맞춘다.
 }
 
-// 패널 탭 전환(SSH / 프롬프트 / 메모)
+// 패널 탭 전환(커맨드 / 프롬프트 / 메모)
 function selectPanelTab(tab) {
   activePanelTab = tab;
   document.querySelectorAll('.panel-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   sshList.classList.toggle('hidden', tab !== 'ssh');
   promptListEl.classList.toggle('hidden', tab !== 'prompt');
   memoListEl.classList.toggle('hidden', tab !== 'memo');
+  panelSelIndex = 0; // 탭 전환 시 선택을 첫 항목으로 초기화
+  updatePanelSel();
+}
+
+// ===== 패널 키보드 내비게이션 (↑/↓ 이동, Enter 실행) =====
+let panelSelIndex = -1;
+
+function currentPanelList() {
+  if (activePanelTab === 'prompt') return promptListEl;
+  if (activePanelTab === 'memo') return memoListEl;
+  return sshList;
+}
+
+function panelItems() {
+  return Array.from(currentPanelList().querySelectorAll('.ssh-item'));
+}
+
+// 현재 선택 항목에 하이라이트를 표시하고 화면 안으로 스크롤한다.
+function updatePanelSel() {
+  const items = panelItems();
+  if (panelSelIndex >= items.length) panelSelIndex = items.length - 1;
+  items.forEach((el, i) => el.classList.toggle('selected', i === panelSelIndex));
+  const cur = items[panelSelIndex];
+  if (cur) cur.scrollIntoView({ block: 'nearest' });
+}
+
+function movePanelSel(delta) {
+  const items = panelItems();
+  if (!items.length) return;
+  if (panelSelIndex < 0) panelSelIndex = delta > 0 ? 0 : items.length - 1;
+  else panelSelIndex = (panelSelIndex + delta + items.length) % items.length;
+  updatePanelSel();
+}
+
+// Enter: 선택 항목 실행. 커맨드/프롬프트는 실행 후 패널을 닫는다(메모는 편집 모달이 뜸).
+function activatePanelSel() {
+  const el = panelItems()[panelSelIndex];
+  if (!el) return;
+  el.click();
+  if (activePanelTab !== 'memo') toggleSsh(false);
 }
 
 document.querySelectorAll('.panel-tab').forEach((b) => {
@@ -962,7 +1006,7 @@ function renderConnections() {
   sshList.innerHTML = '';
   if (!connections.length) {
     sshList.innerHTML =
-      '<div class="ssh-empty">등록된 SSH 접속이 없습니다.<br>위 + 버튼으로 접속을 추가하세요.</div>';
+      '<div class="ssh-empty">등록된 커맨드가 없습니다.<br>위 + 버튼으로 커맨드를 추가하세요.</div>';
     return;
   }
   connections.forEach((conn) => {
@@ -1033,7 +1077,7 @@ let editingConn = null;
 
 function openConnModal(conn) {
   editingConn = conn;
-  mTitle.textContent = conn ? 'SSH 접속 편집' : 'SSH 접속 추가';
+  mTitle.textContent = conn ? '커맨드 편집' : '커맨드 추가';
   mName.value = conn ? conn.name || '' : '';
   mCmd.value = conn ? conn.command || '' : '';
   mPw.value = conn ? conn.password || '' : '';
@@ -1398,6 +1442,27 @@ document.getElementById('search-prev').addEventListener('click', () => {
   searchInput.focus();
 });
 document.getElementById('search-close').addEventListener('click', () => closeSearch());
+
+// 패널이 열려 있으면 ↑/↓/Enter/Esc 로 항목을 이동·실행한다.
+// 터미널(xterm)보다 먼저 키를 가로채기 위해 capture 단계에서 처리한다.
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (sshPanel.classList.contains('hidden')) return;
+    if (!modalOverlay.classList.contains('hidden')) return;
+    if (!promptModalOverlay.classList.contains('hidden')) return;
+    if (!memoModalOverlay.classList.contains('hidden')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+O 등 다른 단축키는 그대로
+    if (e.key === 'ArrowDown') movePanelSel(1);
+    else if (e.key === 'ArrowUp') movePanelSel(-1);
+    else if (e.key === 'Enter') activatePanelSel();
+    else if (e.key === 'Escape') toggleSsh(false);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  },
+  true
+);
 
 window.addEventListener('keydown', (e) => {
   // 모달 입력 중에는 단축키 무시

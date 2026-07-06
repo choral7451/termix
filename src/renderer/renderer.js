@@ -746,6 +746,18 @@ async function createSession(pid, { attach = true } = {}) {
   // 그 결과로 나온 '\r' 만 onData 단계에서 '\x1b\r'(개행)로 바꿔준다.
   // (Right 화살표를 누르면 줄바꿈이 잘 되던 것과 동일한 확정 경로를 탄다.)
   term.attachCustomKeyEventHandler((e) => {
+    // Cmd+C: xterm 기본 복사는 캔버스 선택→클립보드 동기화 타이밍/와이드문자(한글 2칸)에서
+    // 간헐적으로 빈 값이나 잘린 값이 복사된다. 선택 텍스트를 직접 클립보드에 기록해 확실히 복사한다.
+    // (Ctrl+C 는 SIGINT 이므로 건드리지 않고, metaKey 인 경우만 가로챈다.)
+    if (e.type === 'keydown' && e.metaKey && !e.ctrlKey && (e.key === 'c' || e.key === 'C')) {
+      const sel = term.getSelection();
+      if (sel) {
+        window.termix.copyText(sel);
+        e.preventDefault();
+        return false;
+      }
+      return true; // 선택이 없으면 기본 동작에 맡긴다.
+    }
     if (e.type === 'keydown' && e.key === 'Enter' && e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey) {
       shiftEnterPending = true;
       return true; // xterm 정상 처리: 조합 글자 확정 후 '\r' 전송 → onData 에서 변환

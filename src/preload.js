@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('termix', {
   },
   getVersion: () => ipcRenderer.invoke('app:version'),
   openExternal: (url) => ipcRenderer.send('open:external', url),
+  copyText: (text) => ipcRenderer.send('clipboard:write', text),
   loadProjects: () => ipcRenderer.invoke('projects:load'),
   saveProjects: (list) => ipcRenderer.send('projects:save', list),
   write: (id, data) => ipcRenderer.send('session:write', { id, data }),

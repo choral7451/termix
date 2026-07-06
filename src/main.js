@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -375,6 +375,11 @@ ipcMain.handle('app:version', () => app.getVersion());
 // --- 외부 링크 열기(기본 브라우저) ---
 ipcMain.on('open:external', (_event, url) => {
   if (typeof url === 'string' && /^https:\/\//.test(url)) shell.openExternal(url);
+});
+
+// --- 클립보드 복사(터미널 선택 텍스트를 확실하게 기록) ---
+ipcMain.on('clipboard:write', (_event, text) => {
+  if (typeof text === 'string' && text.length) clipboard.writeText(text);
 });
 
 // --- 프로젝트 작업 폴더 선택 ---

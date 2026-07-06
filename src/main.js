@@ -329,13 +329,14 @@ ipcMain.handle('update:apply', async (event, tag) => {
   await downloadTo(url, zipPath, (p) => send('download', p));
 
   // 2) 압축 해제 (ditto 로 .app 번들 복원)
+  // Finder/Dock 로 실행하면 PATH 가 최소라 'ditto'/'xattr' 를 못 찾을 수 있어 절대 경로로 호출한다.
   send('extract');
-  await execFileP('ditto', ['-x', '-k', zipPath, extractDir]);
+  await execFileP('/usr/bin/ditto', ['-x', '-k', zipPath, extractDir]);
   const newApp = path.join(extractDir, 'Termix.app');
   if (!fs.existsSync(newApp)) throw new Error('업데이트 파일에서 Termix.app 을 찾지 못했습니다.');
   // 격리 속성 제거(Gatekeeper 경고 완화)
   try {
-    await execFileP('xattr', ['-dr', 'com.apple.quarantine', newApp]);
+    await execFileP('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', newApp]);
   } catch (_) {}
 
   // 3) 현재 설치 위치(/Applications/Termix.app 등) 계산
@@ -345,16 +346,18 @@ ipcMain.handle('update:apply', async (event, tag) => {
 
   // 4) 앱 종료를 기다렸다가 번들 교체 후 재실행하는 스크립트를 분리 실행
   const pid = process.pid;
+  // Finder/Dock 실행 시 최소 PATH 를 물려받으므로 스크립트 안에서 PATH 를 명시한다.
   const script = `#!/bin/bash
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 for i in $(seq 1 100); do
   kill -0 ${pid} 2>/dev/null || break
   sleep 0.1
 done
 rm -rf "${installPath}"
-ditto "${newApp}" "${installPath}"
-xattr -dr com.apple.quarantine "${installPath}" 2>/dev/null || true
+/usr/bin/ditto "${newApp}" "${installPath}"
+/usr/bin/xattr -dr com.apple.quarantine "${installPath}" 2>/dev/null || true
 rm -rf "${workDir}"
-open "${installPath}"
+/usr/bin/open "${installPath}"
 `;
   const scriptPath = path.join(os.tmpdir(), `termix-swap-${stamp}.sh`);
   fs.writeFileSync(scriptPath, script, { mode: 0o755 });

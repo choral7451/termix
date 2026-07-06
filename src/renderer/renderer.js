@@ -1526,8 +1526,9 @@ function showUpdateBanner(tag, url) {
   });
 
   // 브라우저로 수동 다운로드하는 대체 동작
-  const fallback = () => {
-    textEl.textContent = '자동 업데이트 실패 — 수동으로 다운로드하세요';
+  const fallback = (err) => {
+    const msg = err ? String(err.message || err).replace(/^Error invoking remote method '[^']*':\s*/, '') : '';
+    textEl.textContent = msg ? `업데이트 실패: ${msg}` : '자동 업데이트 실패 — 수동으로 다운로드하세요';
     dl.textContent = '다운로드';
     dl.disabled = false;
     dl.onclick = () => {
@@ -1542,8 +1543,8 @@ function showUpdateBanner(tag, url) {
     try {
       // 성공하면 앱이 곧 종료·재시작되므로 이후 코드는 실행되지 않는다.
       await window.termix.applyUpdate(tag);
-    } catch (_) {
-      fallback();
+    } catch (e) {
+      fallback(e);
     }
   };
 

@@ -1010,6 +1010,14 @@ function activatePanelSel() {
   if (activePanelTab !== 'memo') toggleSsh(false);
 }
 
+// ←/→ 로 커맨드 ↔ 프롬프트 ↔ 메모 탭을 순환한다.
+const PANEL_TABS = ['ssh', 'prompt', 'memo'];
+function movePanelTab(delta) {
+  const i = PANEL_TABS.indexOf(activePanelTab);
+  const next = (i + delta + PANEL_TABS.length) % PANEL_TABS.length;
+  selectPanelTab(PANEL_TABS[next]);
+}
+
 document.querySelectorAll('.panel-tab').forEach((b) => {
   b.addEventListener('click', () => selectPanelTab(b.dataset.tab));
 });
@@ -1467,6 +1475,8 @@ window.addEventListener(
     if (e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+O 등 다른 단축키는 그대로
     if (e.key === 'ArrowDown') movePanelSel(1);
     else if (e.key === 'ArrowUp') movePanelSel(-1);
+    else if (e.key === 'ArrowLeft') movePanelTab(-1);
+    else if (e.key === 'ArrowRight') movePanelTab(1);
     else if (e.key === 'Enter') activatePanelSel();
     else if (e.key === 'Escape') toggleSsh(false);
     else return;

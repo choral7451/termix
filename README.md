@@ -20,17 +20,33 @@
 
 ## 다운로드 (완성된 앱)
 
-빌드 없이 바로 쓰려면 [**Releases**](https://github.com/choral7451/termix/releases/latest) 에서 `Termix-macOS-arm64.zip` 을 받으면 된다 (Apple Silicon 전용).
+Apple Silicon 전용. 이 앱은 Apple 노터라이즈가 안 되어 있어서, 그냥 zip 을 받아 더블클릭하면
+macOS 15+ 에서 **"'Termix.app'에 악성 코드가 포함되어 있어서 열리지 않았습니다"** 경고가 뜬다.
+실제 악성코드가 아니라 서명/격리 문제이며, 아래 **설치 명령 한 줄**이면 경고 없이 설치된다.
 
-1. 압축 해제 후 `Termix.app` 을 **응용 프로그램** 폴더로 드래그
-2. 서명되지 않은 앱이라, 처음 실행하면 **"'Termix'은(는) 손상되었기 때문에 열 수 없습니다"** 경고가 뜬다.
-   이건 실제 손상이 아니라 macOS 격리(quarantine) 때문이며, **터미널에서 아래 한 줄**로 해제한다
-   (이 경고는 우클릭 → 열기로는 풀리지 않는다):
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Termix.app
-   ```
-   (앱을 다른 곳에 뒀다면 그 경로로 바꾼다. 예: `~/Downloads/Termix.app`)
-3. 이후로는 그냥 더블클릭으로 실행된다.
+### 설치 (권장) — 터미널에 붙여넣기
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/choral7451/termix/main/scripts/install.sh | bash
+```
+
+이 명령이 최신 릴리스를 받아 `/Applications` 에 설치하고, 다운로드 격리 제거 + 재서명까지 한 번에 처리한다.
+끝나면 런치패드/Finder 에서 **Termix 를 더블클릭**하면 된다.
+
+> ⚠️ **먼저 실행하지 말 것.** 위 명령으로 설치하기 전에 앱을 한 번이라도 더블클릭해 경고 dialog 를 보면,
+> macOS 가 그 판정을 캐시하거나 앱을 삭제해 버린다. 반드시 이 명령으로 설치한 뒤 열 것.
+
+### 수동 설치
+
+직접 받고 싶으면 [**Releases**](https://github.com/choral7451/termix/releases/latest) 에서 `Termix-macOS-arm64.zip`
+을 받아 `Termix.app` 을 **응용 프로그램** 폴더에 넣은 뒤, **첫 실행 전에** 터미널에서:
+
+```bash
+xattr -cr /Applications/Termix.app && codesign --force --deep --sign - /Applications/Termix.app
+```
+
+(격리만 지우는 `xattr -dr com.apple.quarantine` 만으로는 zip 전송 중 깨진 서명 때문에 여전히 막힐 수 있어,
+위처럼 재서명까지 함께 한다.)
 
 > Intel Mac 은 아래 소스에서 빌드한다.
 

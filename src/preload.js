@@ -1,6 +1,6 @@
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // 렌더러에 안전하게 노출되는 세션 API. (nodeIntegration 없이 IPC만 브리지)
 contextBridge.exposeInMainWorld('termix', {
@@ -23,6 +23,15 @@ contextBridge.exposeInMainWorld('termix', {
   getVersion: () => ipcRenderer.invoke('app:version'),
   openExternal: (url) => ipcRenderer.send('open:external', url),
   copyText: (text) => ipcRenderer.send('clipboard:write', text),
+  saveClipboardImage: () => ipcRenderer.invoke('clipboard:saveImage'),
+  // 드롭/붙여넣기된 File 의 실제 경로 (Electron 의 File.path 대체)
+  pathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || '';
+    } catch (_) {
+      return '';
+    }
+  },
   loadProjects: () => ipcRenderer.invoke('projects:load'),
   saveProjects: (list) => ipcRenderer.send('projects:save', list),
   write: (id, data) => ipcRenderer.send('session:write', { id, data }),

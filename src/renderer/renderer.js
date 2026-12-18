@@ -536,6 +536,19 @@ function makeResizer(node, splitEl, idx) {
   return r;
 }
 
+// 파일 경로를 셸에 안전하게 넣기 위한 백슬래시 이스케이프 (Terminal.app 드롭과 동일한 방식)
+function shellEscapePath(p) {
+  return p.replace(/[\s!"#$&'()*;<>?[\\\]`{|}~^]/g, '\\$&');
+}
+
+// 터미널 밖으로 파일을 떨어뜨렸을 때 창이 그 파일로 이동(navigate)하지 않게 막는다.
+window.addEventListener('dragover', (e) => {
+  if (e.dataTransfer && e.dataTransfer.types.includes('Files')) e.preventDefault();
+});
+window.addEventListener('drop', (e) => {
+  if (e.dataTransfer && e.dataTransfer.files.length) e.preventDefault();
+});
+
 // leaf 에 드롭 핸들러 부착 — 가장자리 4분할 + 중앙(교체)
 function attachDrop(wrap, proj, targetSid) {
   wrap.addEventListener('dragover', (e) => {
@@ -779,6 +792,48 @@ async function createSession(pid, { attach = true } = {}) {
       }
     }
     return true;
+  });
+
+  // 이미지/파일 붙여넣기: 터미널은 텍스트만 받으므로 파일은 경로로 바꿔 넣는다.
+  //  - Finder 에서 복사한 파일 → 그 파일 경로
+  //  - 스크린샷 등 클립보드 이미지 → 임시 PNG 로 저장 후 그 경로
+  // Codex / Claude Code 는 붙여넣어진 이미지 경로를 첨부로 인식한다.
+  pane.addEventListener(
+    'paste',
+    async (e) => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const paths = [...cd.files].map((f) => window.termix.pathForFile(f)).filter(Boolean);
+      if (paths.length) {
+        e.preventDefault();
+        e.stopPropagation();
+        term.paste(paths.map(shellEscapePath).join(' ') + ' ');
+        return;
+      }
+      const hasText = !!cd.getData('text/plain');
+      const hasImage = [...cd.items].some((it) => it.type.startsWith('image/'));
+      if (hasText || !hasImage) return; // 일반 텍스트 붙여넣기는 xterm 기본 동작
+      e.preventDefault();
+      e.stopPropagation();
+      const file = await window.termix.saveClipboardImage();
+      if (file) term.paste(shellEscapePath(file) + ' ');
+    },
+    true
+  );
+
+  // Finder 에서 파일을 끌어다 놓으면 경로 입력 (iTerm/Terminal.app 과 동일)
+  pane.addEventListener('dragover', (e) => {
+    if (draggedSid || !e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  pane.addEventListener('drop', (e) => {
+    if (draggedSid || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const paths = [...e.dataTransfer.files].map((f) => window.termix.pathForFile(f)).filter(Boolean);
+    if (paths.length) term.paste(paths.map(shellEscapePath).join(' ') + ' ');
+    term.focus();
   });
 
   // 터미널 벨(Claude Code의 terminal_bell 등) → 데스크탑 알림

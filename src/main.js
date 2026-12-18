@@ -382,6 +382,20 @@ ipcMain.on('clipboard:write', (_event, text) => {
   if (typeof text === 'string' && text.length) clipboard.writeText(text);
 });
 
+// --- 클립보드 이미지 → 임시 PNG 로 저장하고 경로 반환 ---
+// 터미널은 텍스트만 붙여넣을 수 있으므로, 이미지(스크린샷 등)는 파일로 저장해
+// 그 경로를 붙여넣는다. Codex / Claude Code 는 이미지 경로를 첨부로 인식한다.
+ipcMain.handle('clipboard:saveImage', () => {
+  const img = clipboard.readImage();
+  if (img.isEmpty()) return null;
+  const dir = path.join(os.tmpdir(), 'termix-images');
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
+  const file = path.join(dir, `paste-${stamp}-${Math.random().toString(36).slice(2, 6)}.png`);
+  fs.writeFileSync(file, img.toPNG());
+  return file;
+});
+
 // --- 프로젝트 작업 폴더 선택 ---
 ipcMain.handle('dialog:pickFolder', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);

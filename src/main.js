@@ -355,7 +355,9 @@ for i in $(seq 1 100); do
 done
 rm -rf "${installPath}"
 /usr/bin/ditto "${newApp}" "${installPath}"
-/usr/bin/xattr -dr com.apple.quarantine "${installPath}" 2>/dev/null || true
+/usr/bin/xattr -cr "${installPath}" 2>/dev/null || true
+# 애드혹 재서명: 서명이 깨진 번들은 macOS 가 "악성코드" 로 판정해 실행을 막는다.
+/usr/bin/codesign --force --deep --sign - "${installPath}" >/dev/null 2>&1 || true
 rm -rf "${workDir}"
 /usr/bin/open "${installPath}"
 `;
